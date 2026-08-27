@@ -1,160 +1,131 @@
-import { useEffect, useState } from "react";
-import { cancelRegistration, createRegistration, getRegistrations } from "../api/registrationApi";
+import { useEffect, useState, useCallback } from "react";
+import axios from "axios";
+import { getMyRegistrations, cancelRegistration } from "../api/registrationApi";
+import { getCourseById } from "../api/courseApi";
+import { useToast } from "../hooks/useToast";
+import Toast from "../components/Toast";
 import type { Registration } from "../types/registration";
+import type { Course } from "../types/course";
+import type { ApiErrorResponse } from "../types/apiError";
 
-export default function RegistrationsPage() {
-  const [registrations, setRegistrations] = useState<Registration[]>([]);
-  const [studentId, setStudentId] = useState("1");
-  const [courseId, setCourseId] = useState("1");
+interface RegistrationRow extends Registration {
+  courseName: string;
+}
+
+export default function MyRegistrationsPage() {
+  const [rows, setRows] = useState<RegistrationRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
 
-  const loadData = async (showLoading = true) => {
-    if (showLoading) {
-      setLoading(true);
-    }
+  const { toast, showToast, clearToast } = useToast();
 
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const data = await getRegistrations();
-      setRegistrations(data);
-      setError("");
-    } catch {
-      setError("Khong lay duoc du lieu dang ky. Kiem tra registration-service.");
+      const res = await getMyRegistrations();
+      const active = res.data.filter((r) => r.trangThai === "DA_DANG_KY");
+
+      const enriched = await Promise.all(
+        active.map(async (reg) => {
+          try {
+            const courseRes = await getCourseById(reg.courseId);
+            return {
+              ...reg,
+              courseName: (courseRes.data as Course).tenMonHoc,
+            };
+          } catch {
+            return {
+              ...reg,
+              courseName: `Mon hoc #${reg.courseId} (khong tim thay thong tin)`,
+            };
+          }
+        })
+      );
+
+      setRows(enriched);
+    } catch (err) {
+      let message = "Khong tai duoc danh sach dang ky.";
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        message = err.response.data.message;
+      }
+      setLoadError(message);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    let active = true;
-
-    const run = async () => {
-      try {
-        const data = await getRegistrations();
-        if (active) {
-          setRegistrations(data);
-          setError("");
-        }
-      } catch {
-        if (active) {
-          setError("Khong lay duoc du lieu dang ky. Kiem tra registration-service.");
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void run();
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
+  const handleCancel = async (row: RegistrationRow) => {
+    if (!window.confirm(`Huy dang ky mon "${row.courseName}"?`)) return;
+
+    setCancellingId(row.id);
     try {
-      await createRegistration({
-        studentId: Number(studentId),
-        courseId: Number(courseId),
-      });
-      await loadData();
-      setCourseId("1");
-    } catch {
-      setError("Tao dang ky that bai. Kiem tra du lieu student_id/course_id.");
+      await cancelRegistration(row.id);
+      showToast(`Da huy dang ky mon "${row.courseName}"`, "success");
+      loadData();
+    } catch (err) {
+      let message = "Huy dang ky khong thanh cong.";
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        message = err.response.data.message;
+      }
+      showToast(message, "error");
     } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleCancel = async (id: number) => {
-    setError("");
-
-    try {
-      await cancelRegistration(id);
-      await loadData();
-    } catch {
-      setError("Khong huy duoc dang ky. Kiem tra endpoint cancel ben backend.");
+      setCancellingId(null);
     }
   };
 
   return (
-    <section className="page-panel">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Registration Service</p>
-          <h2>Quan ly dang ky mon hoc</h2>
-        </div>
-      </div>
+    <div style={{ padding: 24, maxWidth: 800, margin: "0 auto" }}>
+      <h1>Mon hoc da dang ky</h1>
 
-      <form className="inline-form" onSubmit={handleCreate}>
-        <label htmlFor="studentId">Student ID</label>
-        <input
-          id="studentId"
-          value={studentId}
-          onChange={(event) => setStudentId(event.target.value)}
-          required
-        />
+      {loading && <p>Dang tai...</p>}
+      {!loading && loadError && (
+        <p style={{ color: "#b91c1c" }}>{loadError}</p>
+      )}
+      {!loading && !loadError && rows.length === 0 && (
+        <p>Ban chua dang ky mon hoc nao.</p>
+      )}
 
-        <label htmlFor="courseId">Course ID</label>
-        <input
-          id="courseId"
-          value={courseId}
-          onChange={(event) => setCourseId(event.target.value)}
-          required
-        />
-
-        <button className="btn" type="submit" disabled={saving}>
-          {saving ? "Dang tao..." : "Tao dang ky"}
-        </button>
-      </form>
-
-      {loading ? <p className="muted">Dang tai danh sach dang ky...</p> : null}
-      {error ? <p className="error-text">{error}</p> : null}
-
-      {!loading ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Student ID</th>
-                <th>Course ID</th>
-                <th>Ngay dang ky</th>
-                <th>Trang thai</th>
-                <th></th>
+      {!loading && !loadError && rows.length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ textAlign: "left", borderBottom: "2px solid #333" }}>
+              <th>Ten mon hoc</th>
+              <th>Ngay dang ky</th>
+              <th>Thao tac</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} style={{ borderBottom: "1px solid #eee" }}>
+                <td>{row.courseName}</td>
+                <td>{new Date(row.ngayDangKy).toLocaleString("vi-VN")}</td>
+                <td>
+                  <button
+                    onClick={() => handleCancel(row)}
+                    disabled={cancellingId === row.id}
+                  >
+                    {cancellingId === row.id ? "Dang huy..." : "Huy dang ky"}
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {registrations.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-                  <td>{item.studentId}</td>
-                  <td>{item.courseId}</td>
-                  <td>{item.ngayDangKy ? new Date(item.ngayDangKy).toLocaleString("vi-VN") : "-"}</td>
-                  <td>
-                    <span className={item.trangThai === "DA_HUY" ? "status canceled" : "status active"}>
-                      {item.trangThai}
-                    </span>
-                  </td>
-                  <td>
-                    {item.trangThai !== "DA_HUY" ? (
-                      <button type="button" className="btn danger" onClick={() => handleCancel(item.id)}>
-                        Huy
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-    </section>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={clearToast}
+        />
+      )}
+    </div>
   );
 }

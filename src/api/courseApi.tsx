@@ -66,3 +66,7 @@ export async function updateCourse(id: number, values: CourseFormValues): Promis
 export async function deleteCourse(id: number): Promise<void> {
 	await axiosClient.delete(`/api/courses/${id}`);
 }
+
+export const getCourseById = (id: number) => {
+  return axiosClient.get<Course>(`/api/courses/${id}`);
+};

@@ -7,13 +7,18 @@ import { useAuth } from "./contexts/useAuth";
 import CoursesPage from "./pages/CoursesPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
-import RegistrationsPage from "./pages/RegistrationsPage";
+import RegisterCoursePage from "./pages/RegisterCoursePage";
+import MyRegistrationsPage from "./pages/RegistrationsPage";   // ← ĐÚNG
 
 function HomeRedirect() {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return <div className="route-loading" role="status">Dang kiem tra phien dang nhap...</div>;
+    return (
+      <div className="route-loading" role="status">
+        Dang kiem tra phien dang nhap...
+      </div>
+    );
   }
 
   return <Navigate to={isAuthenticated ? "/courses" : "/login"} replace />;
@@ -29,11 +34,31 @@ function App() {
         <Route path="/courses" element={<CoursesPage />} />
       </Route>
 
-      <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-        <Route path="/registrations" element={<RegistrationsPage />} />
-      </Route>
+      <Route
+        path="/register-course"
+        element={
+          <ProtectedRoute requiredRole="STUDENT">
+            <RegisterCoursePage />
+          </ProtectedRoute>
+        }
+      />
 
-      <Route element={<RoleProtectedRoute role="ADMIN"><AppLayout /></RoleProtectedRoute>}>
+      <Route
+        path="/my-registrations"
+        element={
+          <ProtectedRoute requiredRole="STUDENT">
+            <MyRegistrationsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        element={
+          <RoleProtectedRoute role="ADMIN">
+            <AppLayout />
+          </RoleProtectedRoute>
+        }
+      >
         <Route path="/admin/courses" element={<AdminCoursesPage />} />
       </Route>
 

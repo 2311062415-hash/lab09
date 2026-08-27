@@ -3,7 +3,7 @@ export interface Registration {
   studentId: number;
   courseId: number;
   trangThai: string;
-  ngayDangKy: string; // ISO date string tu backend, se format laikhi hien thi
+  ngayDangKy: string;
 }
 
 export interface RegistrationRequest {
